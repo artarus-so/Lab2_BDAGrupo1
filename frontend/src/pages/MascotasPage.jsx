@@ -27,22 +27,56 @@ export default function MascotasPage() {
     if (esAdmin) api('/tutores', { token }).then(setTutores);
   }, [token, esAdmin]);
 
+  // id de la mascota que se esta editando (null = se agrega una nueva)
+  const [editando, setEditando] = useState(null);
+
   // se actualiza un campo del formulario
   function cambiar(campo, valor) {
     setForm({ ...form, [campo]: valor });
   }
 
-  // se hace la peticion para registrar la mascota
-  async function agregar(event) {
+  // se cierra el formulario y se limpia (asi "Cancelar" no deja datos a medio escribir)
+  function cerrarForm() {
+    setForm(FORM_VACIO);
+    setEditando(null);
+    setMostrarForm(false);
+  }
+
+  // se abre el formulario con los datos de una mascota para editarla
+  function abrirEdicion(mascota) {
+    setForm({ nombre: mascota.nombre, id_especie: String(mascota.id_especie), id_tutor: String(mascota.id_tutor) });
+    setEditando(mascota.id);
+    setMostrarForm(true);
+    setMensaje('');
+  }
+
+  // se hace la peticion para registrar la mascota o guardar los cambios
+  async function guardar(event) {
     event.preventDefault();
     try {
-      await api('/mascotas', { token, method: 'POST', body: form });
-      setMensaje(`${form.nombre} quedó registrada.`);
-      setForm(FORM_VACIO);
-      setMostrarForm(false);
+      if (editando) {
+        await api(`/mascotas/${editando}`, { token, method: 'PATCH', body: form });
+        setMensaje(`Se guardaron los cambios de ${form.nombre}.`);
+      } else {
+        await api('/mascotas', { token, method: 'POST', body: form });
+        setMensaje(`Se registró a ${form.nombre}.`);
+      }
+      cerrarForm();
       setVersion(version + 1);
     } catch (error) {
       setMensaje(error.message);
+    }
+  }
+
+  // se elimina una mascota (si ya tiene citas o fichas la base de datos no lo permite y se explica)
+  async function eliminar(mascota) {
+    if (!window.confirm(`¿Eliminar a ${mascota.nombre}?`)) return;
+    try {
+      await api(`/mascotas/${mascota.id}`, { token, method: 'DELETE' });
+      setMensaje(`Se eliminó a ${mascota.nombre}.`);
+      setVersion(version + 1);
+    } catch (error) {
+      setMensaje(`No se pudo eliminar a ${mascota.nombre}: ${error.message}`);
     }
   }
 
@@ -51,26 +85,32 @@ export default function MascotasPage() {
   const columnas = esTutor
     ? [['nombre', 'Nombre'], ['especie', 'Especie'], ['alergias', 'Alergias']]
     : [['nombre', 'Nombre'], ['especie', 'Especie'], ['tutor', 'Tutor'], ['alergias', 'Alergias']];
+  // el tutor (sus mascotas) y el admin pueden editar y eliminar
+  const acciones = puedeAgregar ? mascota => <div className="acciones">
+    <button onClick={() => abrirEdicion(mascota)}>Editar</button>
+    <button onClick={() => eliminar(mascota)}>Eliminar</button>
+  </div> : null;
 
   return <>
     {puedeAgregar && <section>
-      <button onClick={() => setMostrarForm(!mostrarForm)}>{mostrarForm ? 'Cancelar' : 'Agregar mascota'}</button>
-      {mostrarForm && <form onSubmit={agregar}>
+      <button onClick={() => (mostrarForm ? cerrarForm() : setMostrarForm(true))}>{mostrarForm ? 'Cancelar' : 'Agregar mascota'}</button>
+      {mostrarForm && <form onSubmit={guardar}>
+        {editando && <h3>Editar mascota</h3>}
         <label>Nombre
-          <input required value={form.nombre} onChange={e => cambiar('nombre', e.target.value)} />
+          <input required maxLength={100} value={form.nombre} onChange={e => cambiar('nombre', e.target.value)} />
         </label>
         <label>Especie
           <Selector valor={form.id_especie} opciones={especies} texto={e => e.nombre} alCambiar={v => cambiar('id_especie', v)} />
         </label>
-        {esAdmin && <label>Tutor
+        {esAdmin && !editando && <label>Tutor
           <Selector valor={form.id_tutor} opciones={tutores} texto={t => t.nombre} alCambiar={v => cambiar('id_tutor', v)} />
         </label>}
-        <button>Guardar mascota</button>
+        <button>{editando ? 'Guardar cambios' : 'Guardar mascota'}</button>
       </form>}
       {mensaje && <p>{mensaje}</p>}
     </section>}
 
-    <ListPage key={version} title={esTutor ? 'Mis mascotas' : 'Mascotas'} endpoint="/mascotas" columns={columnas} />
+    <ListPage key={version} title={esTutor ? 'Mis mascotas' : 'Mascotas'} endpoint="/mascotas" columns={columnas} acciones={acciones} />
 
     {!esTutor && <AlergiasSection version={version} alCambiar={() => setVersion(version + 1)} />}
   </>;

@@ -6,6 +6,8 @@ import catalogoRoutes from './routes/catalogoRoutes.js';
 import mascotaRoutes from './routes/mascotaRoutes.js';
 import clinicaRoutes from './routes/clinicaRoutes.js';
 import vacunacionRoutes from './routes/vacunacionRoutes.js';
+import ubicacionRoutes from './routes/ubicacionRoutes.js';
+import vigilanciaRoutes from './routes/vigilanciaRoutes.js';
 
 // se arma la aplicacion: cors, json, rutas y manejo de errores
 export const app = express();
@@ -20,10 +22,13 @@ app.use((req, _res, next) => {
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRoutes);
+// va antes que las demas porque /geocodificar no pide token (las otras rutas piden token para todo lo que pasa por ellas)
+app.use('/api', ubicacionRoutes);
 app.use('/api', catalogoRoutes);
 app.use('/api', mascotaRoutes);
 app.use('/api', clinicaRoutes);
 app.use('/api', vacunacionRoutes);
+app.use('/api', vigilanciaRoutes);
 
 // cualquier ruta que no exista responde 404 en JSON
 app.use((_req, res) => res.status(404).json({ error: 'Ruta no encontrada.' }));

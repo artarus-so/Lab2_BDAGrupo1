@@ -5,7 +5,7 @@ import Selector from '../components/Selector.jsx';
 import ListPage from './ListPage.jsx';
 
 const COLUMNAS_POR_VENCER = [
-  ['mascota', 'Mascota'], ['tutor', 'Tutor'], ['nombre_vacuna', 'Vacuna'], ['numero_refuerzo', 'Última dosis'],
+  ['mascota', 'Mascota'], ['tutor', 'Tutor'], ['nombre_vacuna', 'Vacuna'], ['numero_refuerzo', 'Última dosis', numero => (numero === 0 ? 'Primera' : `Refuerzo ${numero}`)],
   ['vencimiento_vacuna', 'Próxima dosis'], ['dias_para_vencer', 'Días'], ['estado', 'Estado'],
 ];
 const COLUMNAS_REGISTROS = [

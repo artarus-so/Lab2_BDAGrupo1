@@ -12,32 +12,38 @@ import PersonalPage from './pages/PersonalPage.jsx';
 import SedesPage from './pages/SedesPage.jsx';
 import InventarioPage from './pages/InventarioPage.jsx';
 import EstadisticasPage from './pages/EstadisticasPage.jsx';
+import RutaPage from './pages/RutaPage.jsx';
+import EnfermedadesPage from './pages/EnfermedadesPage.jsx';
+import VigilanciaPage from './pages/VigilanciaPage.jsx';
+import AlertasPage from './pages/AlertasPage.jsx';
 
 // se muestra el login o, si hay sesion, el menu con la pagina elegida
 export default function App() {
   const { session } = useAuth();
-  const [page, setPage] = useState('inicio');
+  // pagina actual y datos que le pasa otra pagina (por ejemplo, el mapa abre una ficha en Fichas Clinicas)
+  const [vista, setVista] = useState({ page: 'inicio', params: {} });
+  const irA = (page, params = {}) => setVista({ page, params });
 
   // cada vez que alguien entra o sale, se vuelve al inicio
   useEffect(() => {
-    setPage('inicio');
+    setVista({ page: 'inicio', params: {} });
   }, [session]);
 
   if (!session) return <Login />;
 
-  // el key={page} hace que cada pagina empiece de cero (por ejemplo, en la pagina 1 de su tabla)
+  // el key hace que cada pagina empiece de cero (por ejemplo, en la pagina 1 de su tabla)
   return (
-    <Layout page={page} setPage={setPage}>
-      <Page key={page} page={page} />
+    <Layout page={vista.page} setPage={irA}>
+      <Page key={`${vista.page}-${JSON.stringify(vista.params)}`} page={vista.page} params={vista.params} irA={irA} />
     </Layout>
   );
 }
 
 // se elige que pantalla mostrar segun el boton del menu
-function Page({ page }) {
+function Page({ page, params, irA }) {
   if (page === 'mascotas') return <MascotasPage />;
   if (page === 'citas') return <CitasPage />;
-  if (page === 'fichas') return <FichasPage />;
+  if (page === 'fichas') return <FichasPage params={params} irA={irA} />;
   if (page === 'vacunas') return <VacunasPage />;
   if (page === 'personal') return <PersonalPage />;
   if (page === 'sedes') return <SedesPage />;
@@ -49,5 +55,9 @@ function Page({ page }) {
     ]} />;
   }
   if (page === 'estadisticas') return <EstadisticasPage />;
+  if (page === 'ruta') return <RutaPage />;
+  if (page === 'enfermedades') return <EnfermedadesPage />;
+  if (page === 'vigilancia') return <VigilanciaPage irA={irA} />;
+  if (page === 'alertas') return <AlertasPage />;
   return <Dashboard />;
 }

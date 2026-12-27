@@ -4,6 +4,7 @@ import * as controller from '../controllers/catalogoController.js';
 
 const soloAdmin = authorize('Administrador');
 const veterinarioOAdmin = authorize('Veterinario', 'Administrador');
+const soloTutor = authorize('Tutor');
 
 const router = Router();
 // todas las rutas de este archivo piden token
@@ -22,6 +23,8 @@ router.delete('/especies/:id', soloAdmin, controller.deleteEspecie);
 
 // sedes
 router.get('/sedes', controller.getSedes);
+// /cercanas va antes que /:id para que Express no lo tome como un id
+router.get('/sedes/cercanas', controller.getSedesCercanas);
 router.get('/sedes/:id', controller.getSede);
 router.post('/sedes', soloAdmin, controller.postSede);
 router.patch('/sedes/:id', soloAdmin, controller.patchSede);
@@ -42,6 +45,9 @@ router.delete('/inventario/:id', soloAdmin, controller.deleteInventario);
 
 // tutores
 router.get('/tutores', veterinarioOAdmin, controller.getTutores);
+// el tutor ve y cambia su propio domicilio (/me va antes que /:id)
+router.get('/tutores/me', soloTutor, controller.getMiPerfilTutor);
+router.patch('/tutores/me/domicilio', soloTutor, controller.patchMiDomicilio);
 router.get('/tutores/:id', veterinarioOAdmin, controller.getTutor);
 router.post('/tutores', soloAdmin, controller.postTutor);
 router.patch('/tutores/:id', soloAdmin, controller.patchTutor);
@@ -60,5 +66,13 @@ router.get('/administradores/:id', soloAdmin, controller.getAdministrador);
 router.post('/administradores', soloAdmin, controller.postAdministrador);
 router.patch('/administradores/:id', soloAdmin, controller.patchAdministrador);
 router.delete('/administradores/:id', soloAdmin, controller.deleteAdministrador);
+
+// enfermedades contagiosas (/no-listadas va antes que /:id)
+router.get('/enfermedades', controller.getEnfermedades);
+router.get('/enfermedades/no-listadas', soloAdmin, controller.getEnfermedadesNoListadas);
+router.get('/enfermedades/:id', controller.getEnfermedad);
+router.post('/enfermedades', soloAdmin, controller.postEnfermedad);
+router.patch('/enfermedades/:id', soloAdmin, controller.patchEnfermedad);
+router.delete('/enfermedades/:id', soloAdmin, controller.deleteEnfermedad);
 
 export default router;

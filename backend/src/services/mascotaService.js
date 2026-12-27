@@ -29,8 +29,8 @@ export async function updateMascota(id, body, user) {
 }
 
 // se borra una mascota (404 si no existe)
-export async function deleteMascota(id) {
-  encontradoOrThrow(await repository.deleteMascota(requerirId(id, 'Id de mascota')), 'Mascota no encontrada.');
+export async function deleteMascota(id, user) {
+  encontradoOrThrow(await repository.deleteMascota(requerirId(id, 'Id de mascota'), tutorDe(user)), 'Mascota no encontrada.');
 }
 
 // se piden las alergias, filtradas por mascota si viene ?id_mascota

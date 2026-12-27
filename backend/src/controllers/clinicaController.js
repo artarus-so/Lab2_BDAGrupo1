@@ -56,6 +56,11 @@ export async function postAtencion(req, res) {
   res.status(201).json(await service.registrarAtencion(req.body, req.user));
 }
 
+// se calcula la ruta de visitas a domicilio (procedimiento 3) y se responde en GeoJSON
+export async function postRuta(req, res) {
+  res.json(await service.calcularRuta(req.params.id, req.body, req.user));
+}
+
 // se responde la lista de recetas
 export async function getRecetas(req, res) {
   res.json(await service.getRecetas(req.query, req.user));

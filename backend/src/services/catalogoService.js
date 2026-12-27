@@ -1,6 +1,9 @@
 import bcrypt from 'bcrypt';
 import * as repository from '../repositories/catalogoRepository.js';
-import { encontradoOrThrow, httpError, opcionalId, paginacion, requerirEntero, requerirId, requerirTexto } from '../utils/validar.js';
+import {
+  encontradoOrThrow, httpError, opcionalId, paginacion, requerirEntero, requerirFecha, requerirId, requerirIds, requerirPunto, requerirTexto,
+  requerirTipoAtencion,
+} from '../utils/validar.js';
 
 // se piden los roles
 export function getRoles(query) {
@@ -53,13 +56,22 @@ export async function getSedeById(id) {
 
 // se valida y se crea una sede
 export function createSede(body) {
-  return repository.insertSede(requerirTexto(body.nombre, 'el nombre'));
+  const { nombre, direccion, ubicacion, radio } = validarSede(body);
+  return repository.insertSede(nombre, direccion, ubicacion, radio);
 }
 
 // se valida y se actualiza una sede
 export async function updateSede(id, body) {
-  const sede = await repository.updateSede(requerirId(id, 'Id de sede'), requerirTexto(body.nombre, 'el nombre'));
+  const { nombre, direccion, ubicacion, radio } = validarSede(body);
+  const sede = await repository.updateSede(requerirId(id, 'Id de sede'), nombre, direccion, ubicacion, radio);
   return encontradoOrThrow(sede, 'Sede no encontrada.');
+}
+
+// se piden todas las sedes ordenadas por distancia al punto (?lat, ?lng), con sus horas libres en ?fecha
+// para el tipo de atencion (?tipo=Sede o Domicilio, por defecto Sede: a domicilio se cuenta el traslado)
+export function getSedesCercanas(query) {
+  const origen = requerirPunto({ type: 'Point', coordinates: [query.lng, query.lat] }, 'La ubicación (?lat y ?lng)');
+  return repository.findSedesCercanas(origen, requerirFecha(query.fecha), requerirTipoAtencion(query.tipo ?? 'Sede'));
 }
 
 // se borra una sede (404 si no existe)
@@ -133,10 +145,18 @@ export async function getTutorById(id) {
   return encontradoOrThrow(fila, 'Tutor no encontrado.');
 }
 
-// se valida y se crea la cuenta de un tutor
+// se valida y se crea la cuenta de un tutor con su domicilio
 export async function createTutor(body) {
+  const { direccion, domicilio } = validarDomicilio(body);
   const { correo, passwordHash, nombre } = await validarCuenta(body);
-  return repository.insertTutor(correo, passwordHash, nombre);
+  return repository.insertTutor(correo, passwordHash, nombre, direccion, domicilio);
+}
+
+// se cambia la direccion y el domicilio de un tutor
+export async function updateDomicilioTutor(id, body) {
+  const { direccion, domicilio } = validarDomicilio(body);
+  const tutor = await repository.updateDomicilioTutor(requerirId(id, 'Id de tutor'), direccion, domicilio);
+  return encontradoOrThrow(tutor, 'Tutor no encontrado.');
 }
 
 // se actualiza el nombre de un tutor
@@ -219,6 +239,77 @@ export async function updateAdministrador(id, body) {
 export async function deleteAdministrador(id) {
   const administrador = await repository.deleteAdministrador(requerirId(id, 'Id de administrador'));
   encontradoOrThrow(administrador, 'Administrador no encontrado, o es el único que queda.');
+}
+
+// se piden las enfermedades contagiosas con sus especies y vacunas
+export function getEnfermedades(query) {
+  return repository.findAllEnfermedades(paginacion(query));
+}
+
+// se busca una enfermedad (404 si no existe)
+export async function getEnfermedadById(id) {
+  const enfermedad = await repository.findEnfermedadById(requerirId(id, 'Id de enfermedad'));
+  return encontradoOrThrow(enfermedad, 'Enfermedad no encontrada.');
+}
+
+// se valida y se crea una enfermedad; si viene reemplaza_otra, las fichas con ese texto pasan a la nueva enfermedad
+export async function createEnfermedad(body) {
+  const { nombre, especies, vacunas } = await validarEnfermedad(body);
+  const nombreOtra = typeof body.reemplaza_otra === 'string' && body.reemplaza_otra.trim() ? body.reemplaza_otra.trim() : null;
+  return repository.insertEnfermedad(nombre, especies, vacunas, nombreOtra);
+}
+
+// se valida y se actualiza una enfermedad
+export async function updateEnfermedad(id, body) {
+  const idEnfermedad = requerirId(id, 'Id de enfermedad');
+  const { nombre, especies, vacunas } = await validarEnfermedad(body);
+  if (await repository.contarFichasDeOtrasEspecies(idEnfermedad, especies) > 0) {
+    throw httpError(409, 'Hay fichas con esta enfermedad de una especie que se quiere quitar.');
+  }
+  const enfermedad = await repository.updateEnfermedad(idEnfermedad, nombre, especies, vacunas);
+  return encontradoOrThrow(enfermedad, 'Enfermedad no encontrada.');
+}
+
+// se borra una enfermedad (404 si no existe)
+export async function deleteEnfermedad(id) {
+  encontradoOrThrow(await repository.deleteEnfermedad(requerirId(id, 'Id de enfermedad')), 'Enfermedad no encontrada.');
+}
+
+// se piden las enfermedades escritas como "Otra" en las fichas (no estan en el catalogo)
+export function getEnfermedadesNoListadas(query) {
+  return repository.findEnfermedadesNoListadas(paginacion(query));
+}
+
+// se validan los datos de una sede; la ubicacion llega como punto GeoJSON y el radio de cobertura en metros
+function validarSede(body) {
+  const radio = requerirId(body.radio_cobertura_m, 'El radio de cobertura');
+  if (radio > 100000) throw httpError(400, 'El radio de cobertura no puede pasar de 100 km.');
+  return {
+    nombre: requerirTexto(body.nombre, 'el nombre'),
+    direccion: requerirTexto(body.direccion, 'la dirección'),
+    ubicacion: requerirPunto(body.ubicacion, 'La ubicación'),
+    radio,
+  };
+}
+
+// se valida la direccion y el domicilio (punto GeoJSON) de un tutor
+function validarDomicilio(body) {
+  return {
+    direccion: requerirTexto(body.direccion, 'la dirección'),
+    domicilio: requerirPunto(body.domicilio, 'El domicilio'),
+  };
+}
+
+// se validan los datos de una enfermedad: al menos una especie, y las vacunas tienen que ser de esas especies
+async function validarEnfermedad(body) {
+  const nombre = requerirTexto(body.nombre, 'el nombre');
+  const especies = requerirIds(body.especies, 'Las especies');
+  if (especies.length === 0) throw httpError(400, 'Elige al menos una especie afectada.');
+  const vacunas = requerirIds(body.vacunas ?? [], 'Las vacunas');
+  if (await repository.contarVacunasDeEspecies(vacunas, especies) !== vacunas.length) {
+    throw httpError(400, 'Cada vacuna tiene que ser de una de las especies afectadas.');
+  }
+  return { nombre, especies, vacunas };
 }
 
 // se validan los datos de una cuenta nueva; el correo queda en minusculas y la contrasena como hash bcrypt

@@ -22,7 +22,7 @@ export async function patchMascota(req, res) {
 
 // se borra una mascota
 export async function deleteMascota(req, res) {
-  await service.deleteMascota(req.params.id);
+  await service.deleteMascota(req.params.id, req.user);
   res.status(204).end();
 }
 

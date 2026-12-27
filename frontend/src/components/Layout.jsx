@@ -1,4 +1,5 @@
 import { useAuth } from '../context/AuthContext.jsx';
+import AvisoBrote from './AvisoBrote.jsx';
 
 const TODOS = ['Administrador', 'Veterinario', 'Tutor'];
 
@@ -14,7 +15,14 @@ const LINKS = [
   ['inventario', 'Inventario', ['Administrador']],
   ['auditoria', 'Auditoría', ['Administrador']],
   ['estadisticas', 'Estadísticas (MV)', ['Administrador']],
+  ['ruta', 'Ruta de visitas', ['Administrador', 'Veterinario']],
+  ['enfermedades', 'Enfermedades', ['Administrador']],
+  ['vigilancia', 'Vigilancia', ['Administrador']],
+  ['alertas', 'Alertas de brote', ['Administrador']],
 ];
+
+// paginas con mapa grande que usan todo el ancho
+const ANCHAS = ['vigilancia', 'alertas', 'ruta'];
 
 // se muestra el encabezado, el menu segun el rol y la pagina elegida
 export default function Layout({ page, setPage, children }) {
@@ -34,7 +42,11 @@ export default function Layout({ page, setPage, children }) {
           <button key={id} className={page === id ? 'active' : ''} onClick={() => setPage(id)}>{texto}</button>
         ))}
       </nav>
-      <main>{children}</main>
+      <main className={ANCHAS.includes(page) ? 'ancho' : ''}>
+        {/* el tutor ve el aviso de brote cada vez que entra, mientras se cumplan las condiciones */}
+        {rol === 'Tutor' && <AvisoBrote />}
+        {children}
+      </main>
     </div>
   );
 }

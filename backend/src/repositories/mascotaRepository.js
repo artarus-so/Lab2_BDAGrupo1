@@ -55,9 +55,12 @@ export async function updateMascota(id, nombre, idEspecie, idTutor) {
   return rows[0] ?? null;
 }
 
-// se borra una mascota
-export async function deleteMascota(id) {
-  const { rows } = await pool.query('DELETE FROM "MASCOTA" WHERE id_mascota = $1 RETURNING id_mascota AS id', [id]);
+// se borra una mascota (el tutor solo las suyas; idTutor = null no filtra)
+export async function deleteMascota(id, idTutor) {
+  const { rows } = await pool.query(
+    'DELETE FROM "MASCOTA" WHERE id_mascota = $1 AND ($2::int IS NULL OR id_tutor = $2) RETURNING id_mascota AS id',
+    [id, idTutor],
+  );
   return rows[0] ?? null;
 }
 

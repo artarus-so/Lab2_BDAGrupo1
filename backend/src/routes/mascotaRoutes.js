@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { authenticate, authorize } from '../middleware/auth.js';
 import * as controller from '../controllers/mascotaController.js';
 
-const soloAdmin = authorize('Administrador');
 const tutorOAdmin = authorize('Tutor', 'Administrador');
 const veterinarioOAdmin = authorize('Veterinario', 'Administrador');
 
@@ -15,7 +14,7 @@ router.get('/mascotas', controller.getMascotas);
 router.get('/mascotas/:id', controller.getMascota);
 router.post('/mascotas', tutorOAdmin, controller.postMascota);
 router.patch('/mascotas/:id', tutorOAdmin, controller.patchMascota);
-router.delete('/mascotas/:id', soloAdmin, controller.deleteMascota);
+router.delete('/mascotas/:id', tutorOAdmin, controller.deleteMascota);
 
 // alergias (?id_mascota= filtra por mascota)
 router.get('/alergias', controller.getAlergias);

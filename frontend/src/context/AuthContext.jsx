@@ -3,7 +3,7 @@ import { api } from '../services/api.js';
 
 const AuthContext = createContext(null);
 // nombre con que se guarda la sesion en el navegador
-const CLAVE = 'lab1bd_session';
+const CLAVE = 'lab2bd_session';
 
 // se guarda la sesion (token y usuario) y se comparte con todas las pantallas
 export function AuthProvider({ children }) {
@@ -26,9 +26,9 @@ export function AuthProvider({ children }) {
     guardar(await api('/auth/login', { method: 'POST', body: { correo, password } }));
   }
 
-  // se registra un tutor y se inicia sesion
-  async function registrar(nombre, correo, password) {
-    guardar(await api('/auth/registro', { method: 'POST', body: { nombre, correo, password } }));
+  // se registra un tutor (con su direccion y domicilio) y se inicia sesion
+  async function registrar(datos) {
+    guardar(await api('/auth/registro', { method: 'POST', body: datos }));
   }
 
   // se cierra la sesion

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
+import UbicacionPicker from '../components/UbicacionPicker.jsx';
 
-const FORM_VACIO = { nombre: '', correo: '', password: '' };
+const FORM_VACIO = { nombre: '', correo: '', password: '', direccion: '', domicilio: null };
 
 // pantalla de ingreso; con el boton de abajo cambia a crear cuenta de tutor
 export default function Login() {
@@ -30,7 +31,8 @@ export default function Login() {
     setCargando(true);
     try {
       if (registrando) {
-        await registrar(form.nombre, form.correo, form.password);
+        if (!form.domicilio) throw new Error('Marca tu domicilio en el mapa.');
+        await registrar(form);
       } else {
         await login(form.correo, form.password);
       }
@@ -42,7 +44,7 @@ export default function Login() {
   }
 
   return (
-    <main className="login">
+    <main className={registrando ? 'login registro' : 'login'}>
       <h1>Red Veterinaria</h1>
       <p>{registrando ? 'Crea tu cuenta de tutor.' : 'Ingresa con tu cuenta.'}</p>
       <form onSubmit={enviar}>
@@ -55,6 +57,13 @@ export default function Login() {
         <label>Contraseña
           <input type="password" required value={form.password} onChange={e => cambiar('password', e.target.value)} />
         </label>
+        {/* el domicilio se usa para las sedes cercanas, la atencion a domicilio y las alertas de brote */}
+        {registrando && <UbicacionPicker etiqueta="Dirección de tu domicilio" direccion={form.direccion} punto={form.domicilio}
+          alCambiar={({ direccion, punto }) => {
+            setForm({ ...form, direccion, domicilio: punto });
+            // al marcar el punto deja de valer el aviso de que faltaba
+            if (punto) setError('');
+          }} />}
         {error && <p role="alert" className="error">{error}</p>}
         <button disabled={cargando}>{registrando ? 'Crear cuenta' : 'Ingresar'}</button>
       </form>

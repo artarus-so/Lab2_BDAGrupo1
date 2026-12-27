@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../services/api.js';
 import Selector from '../components/Selector.jsx';
+import SedesCercanas from '../components/SedesCercanas.jsx';
 import ListPage from './ListPage.jsx';
 
 const COLUMNAS = [
@@ -70,15 +71,17 @@ export default function CitasPage() {
   </>;
 }
 
-// formulario de una cita en el orden sede -> veterinario -> fecha -> hora (lo usan agendar y editar)
+// formulario de una cita en el orden tipo -> fecha -> sede (cercanas) -> veterinario -> hora (lo usan agendar y editar)
 function CitaForm({ inicial, conMascota = false, conEstado = false, alGuardar, textoBoton }) {
   const { session } = useAuth();
   const { token, usuario } = session;
 
   const [mascotas, setMascotas] = useState([]);
-  const [sedes, setSedes] = useState([]);
   const [veterinarios, setVeterinarios] = useState([]);
-  const [bloques, setBloques] = useState([]);
+  // domicilio del tutor de la mascota: desde ahi se miden las sedes cercanas
+  const [domicilio, setDomicilio] = useState(null);
+  // null mientras se cargan
+  const [bloques, setBloques] = useState(null);
   // los valores con que se abrio el formulario
   const [original] = useState(inicial);
   const [form, setForm] = useState(inicial);
@@ -86,37 +89,45 @@ function CitaForm({ inicial, conMascota = false, conEstado = false, alGuardar, t
 
   useEffect(() => {
     if (conMascota) api('/mascotas', { token }).then(setMascotas);
-    api('/sedes', { token }).then(setSedes);
     api('/veterinarios', { token }).then(setVeterinarios);
   }, [token, conMascota]);
 
+  // el tutor usa su propio domicilio; el veterinario y el admin, el del tutor de la mascota
   useEffect(() => {
-    setBloques([]);
+    if (usuario.rol === 'Tutor') {
+      api('/tutores/me', { token }).then(t => setDomicilio(t.domicilio));
+    } else if (form.id_mascota) {
+      api(`/mascotas/${form.id_mascota}`, { token })
+        .then(m => api(`/tutores/${m.id_tutor}`, { token }))
+        .then(t => setDomicilio(t.domicilio));
+    }
+  }, [form.id_mascota, usuario.rol, token]);
+
+  // horas libres del veterinario ese dia para el tipo de atencion (a domicilio se cuenta el traslado);
+  // al editar se excluye la misma cita, asi su hora actual sale libre si sigue siendo valida
+  useEffect(() => {
+    setBloques(null);
     if (!form.id_veterinario || !form.fecha) return;
-    api(`/veterinarios/${form.id_veterinario}/disponibilidad?fecha=${form.fecha}`, { token }).then(libres => {
-      const horas = libres.map(b => ({ id: b.fecha_hora_exacta, hora: b.hora_disponible }));
-      // al editar, la hora actual de la cita sale ocupada por ella misma, asi que se agrega a la lista
-      const mismaAgenda = String(form.id_veterinario) === String(original.id_veterinario) && form.fecha === original.fecha;
-      if (original.fecha_hora && mismaAgenda && !horas.some(h => h.id === original.fecha_hora)) {
-        horas.push({ id: original.fecha_hora, hora: `${original.fecha_hora.slice(11)} (actual)` });
-        horas.sort((a, b) => a.id.localeCompare(b.id));
-      }
-      setBloques(horas);
-    });
-  }, [form.id_veterinario, form.fecha, token, original]);
+    const excluir = original.id ? `&excluir=${original.id}` : '';
+    api(`/veterinarios/${form.id_veterinario}/disponibilidad?fecha=${form.fecha}&tipo=${form.tipo_atencion}${excluir}`, { token })
+      .then(libres => setBloques(libres.map(b => ({ id: b.fecha_hora_exacta, hora: b.hora_disponible }))));
+  }, [form.id_veterinario, form.fecha, form.tipo_atencion, token, original]);
 
   // se actualiza un campo y se borran los pasos que dependen de el
   function cambiar(campo, valor) {
     const nuevo = { ...form, [campo]: valor };
-    if (campo === 'id_sede') nuevo.id_veterinario = '';
-    if (campo === 'id_sede' || campo === 'id_veterinario' || campo === 'fecha') nuevo.fecha_hora = '';
+    if (campo === 'id_sede' || campo === 'tipo_atencion') nuevo.id_veterinario = '';
+    if (campo === 'tipo_atencion') nuevo.id_sede = '';
+    if (campo === 'id_sede' || campo === 'id_veterinario' || campo === 'fecha' || campo === 'tipo_atencion') nuevo.fecha_hora = '';
     setForm(nuevo);
   }
 
-  // se guarda el formulario; si falla se muestra el error
+  // se guarda el formulario; antes se revisa que este todo elegido y si falla se muestra el error
   async function guardar(event) {
     event.preventDefault();
     setError('');
+    const falta = form.estado !== 'Cancelada' && faltaElegir(form, conMascota);
+    if (falta) return setError(falta);
     try {
       await alGuardar(form);
     } catch (e) {
@@ -130,22 +141,10 @@ function CitaForm({ inicial, conMascota = false, conEstado = false, alGuardar, t
   const hoy = new Date().toISOString().slice(0, 10);
 
   return (
-    <form onSubmit={guardar} noValidate={form.estado === 'Cancelada'}>
+    <form onSubmit={guardar} noValidate>
       {conMascota && <label>Mascota
         <Selector valor={form.id_mascota} opciones={mascotas}
           texto={m => (usuario.rol === 'Tutor' ? m.nombre : `${m.nombre} (${m.tutor})`)} alCambiar={v => cambiar('id_mascota', v)} />
-      </label>}
-      <label>Sede
-        <Selector valor={form.id_sede} opciones={sedes} texto={s => s.nombre} alCambiar={v => cambiar('id_sede', v)} />
-      </label>
-      {form.id_sede && <label>Veterinario
-        <Selector valor={form.id_veterinario} opciones={veterinariosDeLaSede} texto={v => v.nombre} alCambiar={v => cambiar('id_veterinario', v)} />
-      </label>}
-      {form.id_veterinario && <label>Fecha
-        <input type="date" required min={hoy} value={form.fecha} onChange={e => cambiar('fecha', e.target.value)} />
-      </label>}
-      {form.id_veterinario && form.fecha && <label>Hora disponible
-        <Selector valor={form.fecha_hora} opciones={bloques} texto={b => b.hora} alCambiar={v => cambiar('fecha_hora', v)} />
       </label>}
       <label>Tipo de atención
         <select value={form.tipo_atencion} onChange={e => cambiar('tipo_atencion', e.target.value)}>
@@ -153,6 +152,22 @@ function CitaForm({ inicial, conMascota = false, conEstado = false, alGuardar, t
           <option value="Domicilio">A domicilio</option>
         </select>
       </label>
+      <label>Fecha
+        <input type="date" required min={hoy} value={form.fecha} onChange={e => cambiar('fecha', e.target.value)} />
+      </label>
+      {form.fecha && (conMascota ? form.id_mascota : true) && <div>
+        <span>Sede</span>
+        <SedesCercanas fecha={form.fecha} tipo={form.tipo_atencion} domicilio={domicilio}
+          valor={form.id_sede} alCambiar={v => cambiar('id_sede', v)} />
+      </div>}
+      {form.id_sede && <label>Veterinario
+        <Selector valor={form.id_veterinario} opciones={veterinariosDeLaSede} texto={v => v.nombre} alCambiar={v => cambiar('id_veterinario', v)} />
+      </label>}
+      {form.id_veterinario && form.fecha && bloques && (bloques.length
+        ? <label>Hora disponible
+          <Selector valor={form.fecha_hora} opciones={bloques} texto={b => b.hora} alCambiar={v => cambiar('fecha_hora', v)} />
+        </label>
+        : <p className="error">Este veterinario no tiene horas libres ese día{form.tipo_atencion === 'Domicilio' ? ' para una visita a domicilio (ocupa dos horas por el traslado)' : ''}. Elige otro veterinario u otra fecha.</p>)}
       {conEstado && <label>Estado
         <Selector valor={form.estado} opciones={ESTADOS} texto={e => e.nombre} alCambiar={v => cambiar('estado', v)} />
       </label>}
@@ -160,6 +175,16 @@ function CitaForm({ inicial, conMascota = false, conEstado = false, alGuardar, t
       <button>{textoBoton}</button>
     </form>
   );
+}
+
+// lo que falta elegir antes de enviar (texto del error), o null si esta todo
+function faltaElegir(form, conMascota) {
+  if (conMascota && !form.id_mascota) return 'Elige la mascota.';
+  if (!form.fecha) return 'Elige la fecha.';
+  if (!form.id_sede) return 'Elige una sede en el mapa o en la lista.';
+  if (!form.id_veterinario) return 'Elige el veterinario.';
+  if (!form.fecha_hora) return 'Elige una hora disponible.';
+  return null;
 }
 
 // datos de la cita que se mandan a la API
@@ -176,6 +201,7 @@ function datosCita(form) {
 // valores del formulario a partir de una fila de la tabla
 function datosIniciales(cita) {
   return {
+    id: cita.id,
     id_mascota: cita.id_mascota,
     id_sede: String(cita.id_sede),
     id_veterinario: String(cita.id_veterinario),

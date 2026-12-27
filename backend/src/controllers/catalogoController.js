@@ -62,6 +62,11 @@ export async function deleteSede(req, res) {
   res.status(204).end();
 }
 
+// se responden las sedes ordenadas por cercania (GeoJSON)
+export async function getSedesCercanas(req, res) {
+  res.json(await service.getSedesCercanas(req.query));
+}
+
 // se responde la lista de medicamentos
 export async function getMedicamentos(req, res) {
   res.json(await service.getMedicamentos(req.query));
@@ -135,6 +140,16 @@ export async function deleteTutor(req, res) {
   res.status(204).end();
 }
 
+// se responde el perfil del tutor que inicio sesion
+export async function getMiPerfilTutor(req, res) {
+  res.json(await service.getTutorById(req.user.id_tutor));
+}
+
+// se cambia el domicilio del tutor que inicio sesion
+export async function patchMiDomicilio(req, res) {
+  res.json(await service.updateDomicilioTutor(req.user.id_tutor, req.body));
+}
+
 // se responde la lista de veterinarios
 export async function getVeterinarios(req, res) {
   res.json(await service.getVeterinarios(req.query));
@@ -185,4 +200,35 @@ export async function patchAdministrador(req, res) {
 export async function deleteAdministrador(req, res) {
   await service.deleteAdministrador(req.params.id);
   res.status(204).end();
+}
+
+// se responde la lista de enfermedades contagiosas
+export async function getEnfermedades(req, res) {
+  res.json(await service.getEnfermedades(req.query));
+}
+
+// se responde una enfermedad por su id
+export async function getEnfermedad(req, res) {
+  res.json(await service.getEnfermedadById(req.params.id));
+}
+
+// se crea una enfermedad
+export async function postEnfermedad(req, res) {
+  res.status(201).json(await service.createEnfermedad(req.body));
+}
+
+// se modifica una enfermedad
+export async function patchEnfermedad(req, res) {
+  res.json(await service.updateEnfermedad(req.params.id, req.body));
+}
+
+// se borra una enfermedad
+export async function deleteEnfermedad(req, res) {
+  await service.deleteEnfermedad(req.params.id);
+  res.status(204).end();
+}
+
+// se responde la lista de enfermedades no listadas ("Otra" en las fichas)
+export async function getEnfermedadesNoListadas(req, res) {
+  res.json(await service.getEnfermedadesNoListadas(req.query));
 }

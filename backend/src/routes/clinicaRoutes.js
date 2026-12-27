@@ -18,6 +18,9 @@ router.patch('/citas/:id/cancelar', veterinarioOAdmin, controller.patchCancelarC
 router.delete('/citas/:id', soloAdmin, controller.deleteCita);
 router.get('/veterinarios/:id/disponibilidad', controller.getDisponibilidad);
 
+// ruta de visitas a domicilio del dia (procedimiento 3)
+router.post('/veterinarios/:id/ruta', veterinarioOAdmin, controller.postRuta);
+
 // fichas clinicas, atenciones (procedimiento 1) y recetas
 router.get('/fichas', controller.getFichas);
 router.get('/fichas/:id', controller.getFicha);

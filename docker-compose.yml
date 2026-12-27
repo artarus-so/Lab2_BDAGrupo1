@@ -1,18 +1,20 @@
 services:
   postgres_db:
-    image: postgres:15-alpine
+    image: postgis/postgis:15-3.4-alpine
     container_name: postgres_db
+    # las citas se guardan en hora de Chile, asi "ahora" (CURRENT_TIMESTAMP, CURRENT_DATE) tambien lo es
+    command: ["postgres", "-c", "timezone=America/Santiago"]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: change_me
-      POSTGRES_DB: lab1bd_veterinaria
+      POSTGRES_DB: lab2bd_veterinaria
     ports:
       - "5432:5432"
     volumes:
       - ./database:/docker-entrypoint-initdb.d
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d lab1bd_veterinaria"]
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d lab2bd_veterinaria"]
       interval: 2s
       retries: 60
 
@@ -27,7 +29,7 @@ services:
       - PORT=3000
       - DB_HOST=postgres_db
       - DB_PORT=5432
-      - DB_NAME=lab1bd_veterinaria
+      - DB_NAME=lab2bd_veterinaria
       - DB_USER=postgres
       - DB_PASSWORD=change_me
       - FRONTEND_ORIGIN=http://localhost:5173

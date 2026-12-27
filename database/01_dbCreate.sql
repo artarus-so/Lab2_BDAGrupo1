@@ -1,3 +1,6 @@
+-- PostGIS agrega los tipos geometry/geography y las funciones espaciales (ST_*)
+CREATE EXTENSION IF NOT EXISTS postgis;
+
 -- roles del sistema: Administrador, Veterinario y Tutor
 CREATE TABLE "ROL" (
   "id_rol" SERIAL PRIMARY KEY,
@@ -10,10 +13,29 @@ CREATE TABLE "ESPECIE" (
   "nombre_especie" VARCHAR(50) NOT NULL UNIQUE
 );
 
--- sedes de la red de clinicas
+-- enfermedades contagiosas (las crea el admin)
+CREATE TABLE "ENFERMEDAD" (
+  "id_enfermedad" SERIAL PRIMARY KEY,
+  "nombre" VARCHAR(100) NOT NULL UNIQUE
+);
+
+-- especies a las que afecta cada enfermedad (el parvovirus canino no es el felino)
+CREATE TABLE "ENFERMEDAD_ESPECIE" (
+  "id_enfermedad" INT NOT NULL,
+  "id_especie" INT NOT NULL,
+  PRIMARY KEY ("id_enfermedad", "id_especie"),
+  CONSTRAINT "FK_ENFESP_enfermedad" FOREIGN KEY ("id_enfermedad") REFERENCES "ENFERMEDAD"("id_enfermedad") ON DELETE CASCADE,
+  CONSTRAINT "FK_ENFESP_especie" FOREIGN KEY ("id_especie") REFERENCES "ESPECIE"("id_especie")
+);
+
+-- sedes de la red de clinicas; la cobertura (zona de atencion a domicilio) la calcula el trigger 3
 CREATE TABLE "SEDE" (
   "id_sede" SERIAL PRIMARY KEY,
-  "nombre" VARCHAR(100) NOT NULL UNIQUE
+  "nombre" VARCHAR(100) NOT NULL UNIQUE,
+  "direccion" VARCHAR(200) NOT NULL,
+  "ubicacion" geometry(Point, 4326) NOT NULL,
+  "radio_cobertura_m" INT NOT NULL CHECK ("radio_cobertura_m" > 0),
+  "cobertura" geometry(Polygon, 4326)
 );
 
 -- medicamentos con su principio activo
@@ -38,6 +60,8 @@ CREATE TABLE "TUTOR" (
   "id_tutor" SERIAL PRIMARY KEY,
   "id_usuario" INT NOT NULL UNIQUE,
   "nombre_tutor" VARCHAR(100) NOT NULL,
+  "direccion" VARCHAR(200),
+  "domicilio" geometry(Point, 4326),
   CONSTRAINT "FK_TUTOR_usuario" FOREIGN KEY ("id_usuario") REFERENCES "USUARIO"("id_usuario")
 );
 
@@ -99,12 +123,15 @@ CREATE TABLE "CITA_MEDICA" (
   "tipo_atencion" VARCHAR(50) NOT NULL CHECK ("tipo_atencion" IN ('Sede', 'Domicilio')),
   "fecha_hora" TIMESTAMP NOT NULL,
   "estado" VARCHAR(20) NOT NULL CHECK ("estado" IN ('Programada', 'Completada', 'Cancelada')),
+  -- posicion en la ruta de visitas a domicilio del dia (la escribe el procedimiento 3)
+  "orden_visita" INT,
   CONSTRAINT "FK_CITA_mascota" FOREIGN KEY ("id_mascota") REFERENCES "MASCOTA"("id_mascota"),
   CONSTRAINT "FK_CITA_sede" FOREIGN KEY ("id_sede") REFERENCES "SEDE"("id_sede"),
   CONSTRAINT "FK_CITA_veterinario" FOREIGN KEY ("id_veterinario") REFERENCES "VETERINARIO"("id_veterinario")
 );
 
 -- ficha de cada cita; estado TRUE = abierta (por atender), FALSE = cerrada
+-- si el diagnostico es una enfermedad contagiosa: id_enfermedad (del catalogo) o enfermedad_otra (no listada)
 CREATE TABLE "FICHA_CLINICA" (
   "id_ficha" SERIAL PRIMARY KEY,
   "id_cita" INT NOT NULL UNIQUE,
@@ -112,8 +139,14 @@ CREATE TABLE "FICHA_CLINICA" (
   "tratamiento" TEXT,
   "estado" BOOLEAN DEFAULT TRUE,
   "id_usuario_modificador" INT,
+  "id_enfermedad" INT,
+  "enfermedad_otra" VARCHAR(100),
+  -- momento real de la atencion (puede ser antes de la hora de la cita si el paciente llega antes); NULL si esta abierta
+  "fecha_atencion" TIMESTAMP,
+  CONSTRAINT "CK_FICHA_una_enfermedad" CHECK ("id_enfermedad" IS NULL OR "enfermedad_otra" IS NULL),
   CONSTRAINT "FK_FICHA_cita" FOREIGN KEY ("id_cita") REFERENCES "CITA_MEDICA"("id_cita"),
-  CONSTRAINT "FK_FICHA_usuario" FOREIGN KEY ("id_usuario_modificador") REFERENCES "USUARIO"("id_usuario")
+  CONSTRAINT "FK_FICHA_usuario" FOREIGN KEY ("id_usuario_modificador") REFERENCES "USUARIO"("id_usuario"),
+  CONSTRAINT "FK_FICHA_enfermedad" FOREIGN KEY ("id_enfermedad") REFERENCES "ENFERMEDAD"("id_enfermedad")
 );
 
 -- medicamentos recetados en una ficha
@@ -136,6 +169,15 @@ CREATE TABLE "PLAN_VACUNACION" (
   "dias_refuerzo" INT NOT NULL CHECK ("dias_refuerzo" >= 0),
   CONSTRAINT "UQ_PLANVAC_Esp_Nombre" UNIQUE ("id_especie", "nombre_vacuna"),
   CONSTRAINT "FK_PLAN_especie" FOREIGN KEY ("id_especie") REFERENCES "ESPECIE"("id_especie")
+);
+
+-- vacunas que protegen de cada enfermedad (de los planes de las especies afectadas)
+CREATE TABLE "ENFERMEDAD_VACUNA" (
+  "id_enfermedad" INT NOT NULL,
+  "id_vacuna" INT NOT NULL,
+  PRIMARY KEY ("id_enfermedad", "id_vacuna"),
+  CONSTRAINT "FK_ENFVAC_enfermedad" FOREIGN KEY ("id_enfermedad") REFERENCES "ENFERMEDAD"("id_enfermedad") ON DELETE CASCADE,
+  CONSTRAINT "FK_ENFVAC_vacuna" FOREIGN KEY ("id_vacuna") REFERENCES "PLAN_VACUNACION"("id_vacuna") ON DELETE CASCADE
 );
 
 -- dosis aplicadas (0 = primera, 1 = primer refuerzo...)
@@ -162,3 +204,53 @@ CREATE TABLE "AUDITORIA" (
   "fecha_modificacion" TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "FK_AUDITORIA_ficha" FOREIGN KEY ("id_ficha") REFERENCES "FICHA_CLINICA"("id_ficha")
 );
+
+-- division territorial de Chile (poligonos de la BCN, se cargan en 06_territorio.sql)
+CREATE TABLE "REGION" (
+  "id_region" SERIAL PRIMARY KEY,
+  "nombre" VARCHAR(100) NOT NULL UNIQUE,
+  "geom" geometry(MultiPolygon, 4326) NOT NULL
+);
+
+CREATE TABLE "PROVINCIA" (
+  "id_provincia" SERIAL PRIMARY KEY,
+  "id_region" INT NOT NULL,
+  "nombre" VARCHAR(100) NOT NULL,
+  "geom" geometry(MultiPolygon, 4326) NOT NULL,
+  CONSTRAINT "UQ_PROVINCIA_Reg_Nombre" UNIQUE ("id_region", "nombre"),
+  CONSTRAINT "FK_PROVINCIA_region" FOREIGN KEY ("id_region") REFERENCES "REGION"("id_region")
+);
+
+CREATE TABLE "COMUNA" (
+  "id_comuna" SERIAL PRIMARY KEY,
+  "id_provincia" INT NOT NULL,
+  "nombre" VARCHAR(100) NOT NULL,
+  "geom" geometry(MultiPolygon, 4326) NOT NULL,
+  CONSTRAINT "UQ_COMUNA_Prov_Nombre" UNIQUE ("id_provincia", "nombre"),
+  CONSTRAINT "FK_COMUNA_provincia" FOREIGN KEY ("id_provincia") REFERENCES "PROVINCIA"("id_provincia")
+);
+
+-- ruta de visitas a domicilio de un veterinario en un dia (la escribe el procedimiento 3)
+CREATE TABLE "RUTA_VISITA" (
+  "id_ruta" SERIAL PRIMARY KEY,
+  "id_veterinario" INT NOT NULL,
+  "fecha" DATE NOT NULL,
+  "cantidad_visitas" INT NOT NULL,
+  "distancia_total_m" NUMERIC(10, 1) NOT NULL,
+  "recorrido" geometry(LineString, 4326),
+  "calculada_en" TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "UQ_RUTA_Vet_Fecha" UNIQUE ("id_veterinario", "fecha"),
+  CONSTRAINT "FK_RUTA_veterinario" FOREIGN KEY ("id_veterinario") REFERENCES "VETERINARIO"("id_veterinario") ON DELETE CASCADE
+);
+
+-- configuracion del sistema (una sola fila); el admin cambia los valores de la alerta de brote
+CREATE TABLE "CONFIGURACION" (
+  "id" BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK ("id"),
+  "brote_radio_m" INT NOT NULL DEFAULT 2000 CHECK ("brote_radio_m" > 0),
+  "brote_dias" INT NOT NULL DEFAULT 15 CHECK ("brote_dias" > 0),
+  -- hay brote si hay MAS de este numero de casos
+  "brote_casos" INT NOT NULL DEFAULT 3 CHECK ("brote_casos" >= 1),
+  -- cuando se refresco por ultima vez la vista de vigilancia
+  "vigilancia_actualizada" TIMESTAMPTZ
+);
+INSERT INTO "CONFIGURACION" DEFAULT VALUES;

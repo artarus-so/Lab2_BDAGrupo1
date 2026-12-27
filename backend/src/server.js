@@ -12,13 +12,14 @@ if (!process.env.JWT_SECRET) {
 // la primera vez que se inicia el sistema se crea el administrador de backend/.env
 await crearAdministradorInicial();
 
-// todos los dias a las 03:00 se refresca la vista materializada de estadisticas
+// todos los dias a las 03:00 se refrescan las vistas materializadas de estadisticas y de vigilancia
 cron.schedule('0 3 * * *', async () => {
   try {
     await pool.query('SELECT fn_refrescar_mv_estadisticas();');
-    console.log('[CRON] Vista materializada mv_estadisticas_atencion actualizada.');
+    await pool.query('SELECT fn_refrescar_mv_vigilancia();');
+    console.log('[CRON] Vistas materializadas actualizadas.');
   } catch (error) {
-    console.error('[CRON] Error al refrescar vista materializada:', error.message);
+    console.error('[CRON] Error al refrescar las vistas materializadas:', error.message);
   }
 });
 

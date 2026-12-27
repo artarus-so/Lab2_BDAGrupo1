@@ -38,7 +38,7 @@ export default function EstadisticasPage() {
     }
   }
 
-  // los filtros vacios no se mandan (Ninguno = todas)
+  // los filtros vacios no se mandan (Todas)
   const filtros = new URLSearchParams();
   if (idSede) filtros.set('id_sede', idSede);
   if (idEspecie) filtros.set('id_especie', idEspecie);
@@ -49,10 +49,10 @@ export default function EstadisticasPage() {
       <button onClick={refrescar}>Refrescar ahora</button>
       {mensaje && <p>{mensaje}</p>}
       <label>Sede
-        <Selector opcional valor={idSede} opciones={sedes} texto={s => s.nombre} alCambiar={setIdSede} />
+        <Selector opcional textoVacio="Todas" valor={idSede} opciones={sedes} texto={s => s.nombre} alCambiar={setIdSede} />
       </label>
       <label>Especie
-        <Selector opcional valor={idEspecie} opciones={especies} texto={e => e.nombre} alCambiar={setIdEspecie} />
+        <Selector opcional textoVacio="Todas" valor={idEspecie} opciones={especies} texto={e => e.nombre} alCambiar={setIdEspecie} />
       </label>
     </section>
 

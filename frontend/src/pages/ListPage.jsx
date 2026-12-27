@@ -4,6 +4,14 @@ import { api } from '../services/api.js';
 
 // filas por pagina
 const LIMITE = 10;
+// estados de una cita, que se muestran con su color
+const ESTADOS_CITA = ['Programada', 'Completada', 'Cancelada'];
+
+// valor de una celda; el estado de una cita va como etiqueta de color
+function celda(campo, valor) {
+  if (campo === 'estado' && ESTADOS_CITA.includes(valor)) return <span className={`estado estado-${valor.toLowerCase()}`}>{valor}</span>;
+  return valor ?? '-';
+}
 
 // tabla generica paginada: pide el endpoint de a una pagina y muestra una fila por registro
 export default function ListPage({ title, endpoint, columns, acciones }) {
@@ -47,7 +55,7 @@ export default function ListPage({ title, endpoint, columns, acciones }) {
             {rows.map((row, i) => (
               <tr key={row.id ?? i}>
                 {columns.map(([campo, , formato]) => (
-                  <td key={campo}>{formato ? formato(row[campo]) : (row[campo] ?? '-')}</td>
+                  <td key={campo}>{formato ? formato(row[campo], row) : celda(campo, row[campo])}</td>
                 ))}
                 {acciones && <td>{acciones(row)}</td>}
               </tr>
@@ -58,16 +66,18 @@ export default function ListPage({ title, endpoint, columns, acciones }) {
     );
   }
 
-  // el boton Siguiente se apaga cuando llega una pagina incompleta (ya no hay mas registros)
+  // el boton Siguiente se apaga cuando llega una pagina incompleta (ya no hay mas registros);
+  // si todo cabe en una pagina no se muestra la paginacion
+  const unaPagina = pagina === 1 && rows.length < LIMITE;
   return (
     <section>
       <h2>{title}</h2>
       {contenido}
-      <div className="paginacion">
+      {!unaPagina && <div className="paginacion">
         <button disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>Anterior</button>
         <span>Página {pagina}</span>
         <button disabled={rows.length < LIMITE} onClick={() => setPagina(pagina + 1)}>Siguiente</button>
-      </div>
+      </div>}
     </section>
   );
 }
